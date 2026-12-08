@@ -26,6 +26,9 @@ The result of the omega benchmark (tools/omega/omega_benchmark.py) is logged and
 DATA_DIR/OMEGA_BENCHMARK.txt; a flagged model still runs, except IPSL-CM6A (LMDZ), which stops unless
 ALLOW_LMDZ_OMEGA=1 (two-point averaged winds; see the README).
 
+CMIP7 (ESPRI /bdd/CMIP7): CMIP_ERA=7, the model's source_id as CMIP6_MODEL, e.g. CNRM-ESM2-1e esm-hist
+r6i1p1f1; the file search is tools/omega/cmip7_paths.py (6hr, branding tpt-al-hxy-*), the rest is unchanged.
+
 Not yet supported (refused with a message):
   * non-standard calendars (noleap/360_day): time stamps must decode to datetime64.
 
@@ -54,12 +57,21 @@ MODEL = ENV["CMIP6_MODEL"]
 # 'gr' output that may come from a reduced Gaussian grid: omega_check_cnrm.py has the same omega
 # calculation plus the reconstruction; the regrid check decides per model whether any row needs it
 REGRIDDED = ("CNRM-CM6-1", "CNRM-ESM2-1", "CNRM-CM6-1-HR", "EC-Earth3", "EC-Earth3-Veg",
-             "EC-Earth3-Veg-LR", "EC-Earth3-AerChem", "EC-Earth3-CC")
+             "EC-Earth3-Veg-LR", "EC-Earth3-AerChem", "EC-Earth3-CC",
+             "CNRM-ESM2-1e")                                   # CMIP7 (g105, 256 x 128 like CNRM-ESM2-1 gr)
 if MODEL in REGRIDDED:
     import omega_check_cnrm as oc  # noqa: E402
 else:
     import omega_check as oc  # noqa: E402
-LMDZ_PREFIX = ("IPSL-CM6A",)   # LMDZ atmosphere (IPSL-CM6A-LR, -LR-INCA, -MR1)
+CMIP_ERA = ENV.get("CMIP_ERA", "6")
+if CMIP_ERA == "7":
+    # /bdd/CMIP7 layout (<region>/<freq>/<var>/<branding>/<grid>/<version>): only the file search changes
+    import cmip7_paths  # noqa: E402
+    cmip7_paths.install(oc)
+elif CMIP_ERA != "6":
+    raise SystemExit(f"CMIP_ERA={CMIP_ERA}: only 6 and 7")
+LMDZ_PREFIX = ("IPSL-CM6A", "IPSL-CM6-ESM")   # LMDZ atmosphere (CMIP6 IPSL-CM6A-LR, -LR-INCA, -MR1;
+                                               # CMIP7 IPSL-CM6-ESMCO2, -ESM-INCA: same averaged winds)
 if MODEL.startswith(LMDZ_PREFIX) and ENV.get("ALLOW_LMDZ_OMEGA", "0") != "1":
     # 8 Dec 2026: excluded. The archived winds are two-point averages of the C-grid winds, the 2-dx scales
     # of narrow ascent bands are lost, and the diagnosed omega fails the gridded check even with
@@ -111,7 +123,7 @@ def log(msg):
 
 # ------------------------------------------------------------------ input
 def covering(var, start, end):
-    """{member: version dir} of the 6hrLev files of `var` overlapping [start, end]."""
+    """{member: version dir} of the 6hrLev files of `var` overlapping [start, end] (CMIP7: 6hr tpt-al)."""
     return oc._covering(oc.version_dirs(MODEL, "6hrLev", var, EXP),
                         start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
 

@@ -108,7 +108,7 @@ import netCDF4
 import numpy as np
 import xarray as xr
 
-__version__ = "cnrm-1.14"   # 1.14: open_files reads only the records it needs from the time axis (chunks of 1 record take hours on /bdd), omega unchanged; 1.13: --daily finds which daily mean the day table holds, decided on ua, and scores against that; 1.12: 6hrLev ps read from the ua files when there is no 6hrLev/ps folder (ESPRI mirror); 1.11: daily means of 03/09/15/21 UTC instants by the midpoint rule, donor coefficients kept in data order, reference dates from time bounds, time-lag check, --ref-shift; 1.6: all dataset versions searched, ua/va/ps aligned on common times; 1.7: W Europe and N Atlantic regions, CMIP6_EXTRA_POOL; 1.8: IPSL half levels, calendar-safe window matching
+__version__ = "cnrm-1.15"   # 1.15: CMIP_ERA=7 reads the /bdd/CMIP7 layout (cmip7_paths.py), omega unchanged; 1.14: open_files reads only the records it needs from the time axis (chunks of 1 record take hours on /bdd), omega unchanged; 1.13: --daily finds which daily mean the day table holds, decided on ua, and scores against that; 1.12: 6hrLev ps read from the ua files when there is no 6hrLev/ps folder (ESPRI mirror); 1.11: daily means of 03/09/15/21 UTC instants by the midpoint rule, donor coefficients kept in data order, reference dates from time bounds, time-lag check, --ref-shift; 1.6: all dataset versions searched, ua/va/ps aligned on common times; 1.7: W Europe and N Atlantic regions, CMIP6_EXTRA_POOL; 1.8: IPSL half levels, calendar-safe window matching
 
 POOL = os.environ.get("CMIP6_POOL", "/pool/data/CMIP6/data")
 # further data roots with the same directory layout (e.g. references downloaded from ESGF), ":"-separated
@@ -2775,6 +2775,10 @@ def main(argv=None):
     ap.add_argument("--compare", action="store_true",
                     help="compute mean/cd, sb/cd, mean/sh, sb/sh and compare them")
     a = ap.parse_args(argv)
+    if os.environ.get("CMIP_ERA", "6") == "7":           # /bdd/CMIP7 layout: only the file search changes
+        import cmip7_paths
+        cmip7_paths.install(sys.modules[__name__])
+        print(f"  CMIP7 layout under {cmip7_paths.ROOT}")
     global DONOR_FOR, REF_SHIFT_DAYS
     DONOR_FOR = a.model
     REF_SHIFT_DAYS = a.ref_shift

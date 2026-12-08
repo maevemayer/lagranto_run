@@ -50,3 +50,28 @@ cd ~/code/lagranto_run/case_studies/CMIP6
 Model, member, dates, grid: `config.sh` or exported variables, e.g.
 `TRAJ_START=2005-08-01 TRAJ_END=2005-08-03 ./submit_cmip6.sh`.
 Output: `/scratchx/$USER/lagranto_run/CMIP6/<model>_<exp>/<TRAJ_START>/` and the same path on `/homedata`.
+
+## CMIP7 (`/bdd/CMIP7`)
+
+Same chain, only the file search differs (`tools/omega/cmip7_paths.py`): CMIP7 keeps the files under
+`<activity>/<institution>/<source>/<experiment>/<member>/<region>/<freq>/<var>/<branding>/<grid>/<version>/`
+(version `latest`, `v<date>` or `files/d<date>`), and the CMIP6 table `6hrLev` becomes `6hr` with an
+instantaneous all-model-level branding `tpt-al-hxy-*`. ps is read from the ua files when there is no separate
+6hr ps. `CMIP_ERA=7` switches it on; the model name is the CMIP7 source_id, and runs go to `CMIP7/<model>_<exp>/`.
+
+```bash
+CMIP_ERA=7 CMIP6_MODEL=CNRM-ESM2-1e CMIP6_EXP=esm-hist CMIP6_MEMBER=r6i1p1f1 \
+CLIM_FIRST_YEAR=1950 CLIM_LAST_YEAR=2021 TRAJ_START=2010-07-15 TRAJ_END=2010-07-17 ./submit_cmip6.sh --test
+```
+
+* CNRM-ESM2-1e (g105, 256 x 128, L91; esm-hist 1950-2021, r6i1p1f1) is handled like CMIP6 CNRM-ESM2-1:
+  the regrid check runs once on the CMIP7 ua (`OMEGA_RESULTS/CNRM-ESM2-1e/regrid/`) and the rows interpolated
+  from ARPEGE's reduced Gaussian grid are reconstructed before ω is diagnosed.
+* ω check: CMIP7 has no instantaneous wap of CNRM-ESM2-1e, only daily means on 19 pressure levels, so the
+  check is the daily one (`sbatch tools/omega/run_omega_cmip7_cnrm.slurm`: regrid check, then `--daily` with and
+  without the reconstruction, JJA 2000). Its CMIP6 predecessor CNRM-ESM2-1 (ARPEGE-Climat 6.3, T127 L91) scored
+  r 1.000 instantaneous after the reconstruction. The omega scripts read CMIP7 with `CMIP_ERA=7`.
+* Inventory (8 Dec 2026): esm-hist r6i1p1f1 only (no scenarios); 6hr ua/va/ta/hus model levels and ps,
+  day tasmax (`day/tas/tmax-h2m-hxy-u`) for the event choice, day zg and wap (p19, 500 hPa).
+* CMIP7 IPSL-CM6-ESMCO2 and IPSL-CM6-ESM-INCA (LMDZ, same averaged winds) are excluded like IPSL-CM6A.
+* Set `CMIP7_GRID` when a source publishes the same variable on two grids (e.g. IPSL g111 and g245).

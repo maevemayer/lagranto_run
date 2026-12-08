@@ -11,6 +11,8 @@ export CMIP6_MODEL="${CMIP6_MODEL:-MRI-ESM2-0}"   # native or regridded (reduced
 export CMIP6_EXP="${CMIP6_EXP:-historical}"
 export CMIP6_MEMBER="${CMIP6_MEMBER:-}"            # empty: first member with ua/va/ps/ta for the period
 export CMIP6_POOL="${CMIP6_POOL:-/bdd/CMIP6}"      # ESPRI mirror (DKRZ pool layout)
+export CMIP_ERA="${CMIP_ERA:-6}"                   # 7: CMIP7 layout under CMIP7_ROOT (tools/omega/cmip7_paths.py)
+export CMIP7_ROOT="${CMIP7_ROOT:-/bdd/CMIP7}"
 
 # Arrival days (prototype event: replace by a TXx date of the model later)
 export TRAJ_START="${TRAJ_START:-2010-07-15}"
@@ -29,7 +31,7 @@ export GENESIS_RULE="${GENESIS_RULE:-zero}"
 export GRID_DEG="${GRID_DEG:-1.0}"
 export LAT_MIN="${LAT_MIN:-0}"
 
-export RUN_NAME="${RUN_NAME:-CMIP6/${CMIP6_MODEL}_${CMIP6_EXP}${CMIP6_MEMBER:+_${CMIP6_MEMBER}}/${TRAJ_START}}"
+export RUN_NAME="${RUN_NAME:-CMIP${CMIP_ERA}/${CMIP6_MODEL}_${CMIP6_EXP}${CMIP6_MEMBER:+_${CMIP6_MEMBER}}/${TRAJ_START}}"
 # =============================================================================
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../June_2026/config.sh"

@@ -32,7 +32,8 @@ fi
 SB=(sbatch --parsable --partition="${SLURM_PARTITION}" --comment="${RUN_TAG}"
     --output="${SLURM_LOG_DIR}/%x-%j.out" --chdir="${SLURM_LOG_DIR}")
 
-echo "model    : ${CMIP6_MODEL} ${CMIP6_EXP} ${CMIP6_MEMBER:-(first member covering the period)} from ${CMIP6_POOL}"
+if [[ "${CMIP_ERA}" == 7 ]]; then POOL_SHOWN="${CMIP7_ROOT} (CMIP7)"; else POOL_SHOWN="${CMIP6_POOL}"; fi
+echo "model    : ${CMIP6_MODEL} ${CMIP6_EXP} ${CMIP6_MEMBER:-(first member covering the period)} from ${POOL_SHOWN}"
 echo "arrivals : ${TRAJ_START} 00 UTC .. ${TRAJ_END} 18 UTC, box ${ARRIVAL_LON_MIN}..${ARRIVAL_LON_MAX}E" \
      "x ${ARRIVAL_LAT_MIN}..${ARRIVAL_LAT_MAX}N, ${ARRIVAL_NLEV} levels ${ARRIVAL_P_BOTTOM}..${ARRIVAL_P_TOP} hPa"
 echo "P/S      : ${DATA_DIR} (${GRID_DEG} deg, ${LAT_MIN}-90N)"

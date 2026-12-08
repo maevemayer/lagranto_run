@@ -92,7 +92,7 @@ import netCDF4
 import numpy as np
 import xarray as xr
 
-__version__ = "1.10.0"   # 1.10.0: --deriv lmdz (IPSL: C-grid winds recovered from the two-point averages LMDZ archives), other omega unchanged; 1.9.1: open_files reads only the records it needs from the time axis (chunks of 1 record take hours on /bdd), omega unchanged; 1.9.0: --daily finds which daily mean the day table holds (plain means of 00-18 or 06-24 UTC, or an average over 00-24 UTC), decided on ua, and scores against that; 1.8.0: --window-scan (with --daily: daily means over 00-24 UTC windows shifted by -12..+12 h vs the reference); 1.7.9: 6hrLev ps read from the ua files when there is no 6hrLev/ps folder (ESPRI mirror); 1.7.8: daily means of 03/09/15/21 UTC instants by the midpoint rule (NorESM2-MM, SAM0-UNICON), donor coefficients kept in data order, reference dates from time bounds, time-lag check, --ref-shift; 1.7.1: CSV quoting; 1.7.2: members checked for time coverage, --daily; 1.7.3: all dataset versions searched, ua/va/ps aligned on common times; 1.7.4: W Europe and N Atlantic regions, extra data roots (CMIP6_EXTRA_POOL); 1.7.5: IPSL half levels, calendar-safe matching of 6-h mean windows; 1.7.6: instants at window centres (NorESM); 1.7.7: level order from full-level coefficients (CESM2), donor coefficients (CNRM-CM6-1-HR). omega calculation unchanged since 1.6.2
+__version__ = "1.10.1"   # 1.10.1: CMIP_ERA=7 reads the /bdd/CMIP7 layout (cmip7_paths.py), omega unchanged; 1.10.0: --deriv lmdz (IPSL: C-grid winds recovered from the two-point averages LMDZ archives), other omega unchanged; 1.9.1: open_files reads only the records it needs from the time axis (chunks of 1 record take hours on /bdd), omega unchanged; 1.9.0: --daily finds which daily mean the day table holds (plain means of 00-18 or 06-24 UTC, or an average over 00-24 UTC), decided on ua, and scores against that; 1.8.0: --window-scan (with --daily: daily means over 00-24 UTC windows shifted by -12..+12 h vs the reference); 1.7.9: 6hrLev ps read from the ua files when there is no 6hrLev/ps folder (ESPRI mirror); 1.7.8: daily means of 03/09/15/21 UTC instants by the midpoint rule (NorESM2-MM, SAM0-UNICON), donor coefficients kept in data order, reference dates from time bounds, time-lag check, --ref-shift; 1.7.1: CSV quoting; 1.7.2: members checked for time coverage, --daily; 1.7.3: all dataset versions searched, ua/va/ps aligned on common times; 1.7.4: W Europe and N Atlantic regions, extra data roots (CMIP6_EXTRA_POOL); 1.7.5: IPSL half levels, calendar-safe matching of 6-h mean windows; 1.7.6: instants at window centres (NorESM); 1.7.7: level order from full-level coefficients (CESM2), donor coefficients (CNRM-CM6-1-HR). omega calculation unchanged since 1.6.2
 
 POOL = os.environ.get("CMIP6_POOL", "/pool/data/CMIP6/data")
 # further data roots with the same directory layout (e.g. references downloaded from ESGF), ":"-separated
@@ -2360,6 +2360,10 @@ def main(argv=None):
     ap.add_argument("--compare", action="store_true",
                     help="compute mean/cd, sb/cd, mean/sh, sb/sh and compare them")
     a = ap.parse_args(argv)
+    if os.environ.get("CMIP_ERA", "6") == "7":           # /bdd/CMIP7 layout: only the file search changes
+        import cmip7_paths
+        cmip7_paths.install(sys.modules[__name__])
+        print(f"  CMIP7 layout under {cmip7_paths.ROOT}")
     global DONOR_FOR, REF_SHIFT_DAYS, WINDOW_SCAN
     DONOR_FOR = a.model
     WINDOW_SCAN = [-12, -6, 0, 6, 12] if a.window_scan else []
