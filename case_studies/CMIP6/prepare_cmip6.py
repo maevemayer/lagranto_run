@@ -23,7 +23,8 @@ lev = 1..N, with the coefficients of exactly these N levels (LAGRANTO takes the 
 from the bottom-most N coefficients). Written with lagranto_io.write_lagranto_netcdf.
 
 The result of the omega benchmark (tools/omega/omega_benchmark.py) is logged and copied to
-DATA_DIR/OMEGA_BENCHMARK.txt; a flagged model still runs.
+DATA_DIR/OMEGA_BENCHMARK.txt; a flagged model still runs, except IPSL-CM6A (LMDZ), which stops unless
+ALLOW_LMDZ_OMEGA=1 (two-point averaged winds; see the README).
 
 Not yet supported (refused with a message):
   * non-standard calendars (noleap/360_day): time stamps must decode to datetime64.
@@ -59,6 +60,12 @@ if MODEL in REGRIDDED:
 else:
     import omega_check as oc  # noqa: E402
 LMDZ_PREFIX = ("IPSL-CM6A",)   # LMDZ atmosphere (IPSL-CM6A-LR, -LR-INCA, -MR1)
+if MODEL.startswith(LMDZ_PREFIX) and ENV.get("ALLOW_LMDZ_OMEGA", "0") != "1":
+    # 8 Dec 2026: excluded. The archived winds are two-point averages of the C-grid winds, the 2-dx scales
+    # of narrow ascent bands are lost, and the diagnosed omega fails the gridded check even with
+    # --deriv lmdz (r 0.59/0.71/0.80 at 925/850/500 hPa vs 6hrPlev wap, JJA 2020). See the CMIP6 README.
+    raise SystemExit(f"{MODEL}: LMDZ omega from 6hrLev winds is excluded (two-point averaged winds); "
+                     "set ALLOW_LMDZ_OMEGA=1 to run anyway, for tests only")
 EXP = ENV.get("CMIP6_EXP", "historical")
 MEMBER = ENV.get("CMIP6_MEMBER", "")
 DATA_DIR = ENV["DATA_DIR"]

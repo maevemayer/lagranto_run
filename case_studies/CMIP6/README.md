@@ -31,6 +31,11 @@ and how well regridding it again returns the file values. EC-Earth3 has no such 
 Every run logs the model's entry in the ω benchmark table (`tools/omega/omega_benchmark.py`) and keeps it
 as `OMEGA_BENCHMARK.txt` with the P/S files. A flagged model still runs.
 
+**Exception: IPSL-CM6A (LMDZ) models are excluded** (8 Dec 2026) and `prepare_cmip6.py` stops for them.
+Their 6hrLev winds are two-point averages of the C-grid winds, which removes the 2Δx scales that narrow
+ascent bands live at; the diagnosed ω fails the gridded check even with `--deriv lmdz` (r 0.59/0.71/0.80 at
+925/850/500 hPa against 6hrPlev `wap`, JJA 2020). `ALLOW_LMDZ_OMEGA=1` runs them anyway, for tests only.
+
 Not yet supported: noleap/360-day calendars.
 
 ## Run
