@@ -28,7 +28,7 @@ MODEL=CNRM-ESM2-1e; EXP=esm-hist; MEMBER=r6i1p1f1
 START=${START:-2000-06-01}; END=${END:-2000-08-31}
 OUT=/homedata/${USER}/omega_check/results/${MODEL}
 JSON=${OUT}/regrid/regrid_${MODEL}.json
-mkdir -p "${OUT}/regrid" "${OUT}/no_unregrid"
+mkdir -p "${OUT}/regrid" "${OUT}/regridded_as_archived"
 echo "=== ${MODEL} ${EXP} ${MEMBER} ${START} .. ${END} (CMIP7, ${CMIP7_ROOT}) on $(hostname), $(date)"
 "${PYTHON}" -c "import sys; sys.path.insert(0, '${SRC}'); import omega_check_cnrm, cmip7_paths; print('omega_check_cnrm', omega_check_cnrm.__version__)" \
   || { echo "=== cannot import the omega scripts with ${PYTHON}"; exit 1; }
@@ -45,5 +45,5 @@ OC=("${PYTHON}" "${SRC}/omega_check_cnrm.py" "${MODEL}" --exp ${EXP} --member ${
 [ -f "${JSON}" ] && step "daily means vs day wap, regridding undone" \
     "${OC[@]}" --daily --unregrid "${JSON}" --start ${START} --end ${END} --outdir "${OUT}"
 step "daily means vs day wap, regridded as archived" \
-    "${OC[@]}" --daily --start ${START} --end ${END} --outdir "${OUT}/no_unregrid"
+    "${OC[@]}" --daily --start ${START} --end ${END} --outdir "${OUT}/regridded_as_archived"
 echo "=== ${MODEL} finished $(date)"

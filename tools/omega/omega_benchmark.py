@@ -67,7 +67,9 @@ def load_scores(results, model):
     files = [f for f in glob.glob(os.path.join(results, model, "**", f"omega_check_{model}*.csv"), recursive=True)
              if "window_scan" not in f and "_scan" not in os.path.basename(f)]
     rows = {}
-    for f in sorted(files, key=lambda x: ("unregrid" in x, os.path.getmtime(x))):
+    # the file name decides (omega_check_<model>_..._unregrid.csv), not the folder: a comparison run kept in a
+    # folder such as no_unregrid/ must not count as reconstructed
+    for f in sorted(files, key=lambda x: ("_unregrid" in os.path.basename(x), os.path.getmtime(x))):
         d = pd.read_csv(f)
         for (ref, grid), g in d.groupby(["reference", "grid"]):
             rows[(ref, grid)] = g.assign(file=f)      # later files replace earlier ones
