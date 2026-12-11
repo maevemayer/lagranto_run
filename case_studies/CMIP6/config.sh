@@ -27,6 +27,10 @@ export CLIM_LAST_YEAR="${CLIM_LAST_YEAR:-2014}"
 # ../June_2026/config.sh; output origin_contributions_zerocross.nc
 export GENESIS_RULE="${GENESIS_RULE:-zero}"
 
+# Specific humidity: 1 = write Q (6hrLev hus, kg/kg) into the P files and trace it (g/kg in the
+# trajectory files, kg/kg in lagrangian_terms_*.nc). A member without hus runs without Q (warning).
+export TRACE_Q="${TRACE_Q:-1}"
+
 # Grid of the P/S files (linear from the native grid), Northern Hemisphere
 export GRID_DEG="${GRID_DEG:-1.0}"
 export LAT_MIN="${LAT_MIN:-0}"

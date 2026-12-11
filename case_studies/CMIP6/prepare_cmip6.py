@@ -4,7 +4,8 @@
 Replaces stages 01-03 of the ERA5 pipeline (case_studies/June_2026) for one CMIP6
 model / experiment / member. Stages 04-06 are then the unchanged ERA5 ones.
 
-  P-files  T, U, V, OMEGA [Pa s-1], PS [hPa], hyam/hybm/hyai/hybi
+  P-files  T, U, V, OMEGA [Pa s-1], PS [hPa], hyam/hybm/hyai/hybi, and Q [kg kg-1] (6hrLev hus) with
+           TRACE_Q=1 (default); then DATA_DIR/P_HAS_Q tells stage 04 to trace it
            OMEGA is diagnosed from 6hrLev ua, va, ps with the continuity equation on the
            model's native grid, with the validated functions of tools/omega/omega_check.py
            (spherical-harmonic derivatives on Gaussian grids, Simmons & Burridge full levels).
@@ -91,6 +92,8 @@ CLIM_NYEARS = int(ENV.get("CLIM_NYEARS", "9"))
 CLIM_FIRST_YEAR = int(ENV.get("CLIM_FIRST_YEAR", "1950"))
 CLIM_LAST_YEAR = int(ENV.get("CLIM_LAST_YEAR", "2014"))
 TCLIM_DIR = ENV.get("TCLIM_DIR", "")      # set: ensemble-mean TCLIM from ensmean_tclim.py (pass 1 files)
+TRACE_Q = ENV.get("TRACE_Q", "0") == "1"  # Q in the P files (config.sh default 1)
+Q_MARKER = "P_HAS_Q"                     # in DATA_DIR: stage 04 adds Q to tracevars
 HALF_WIN = 10                            # days: 21-day running mean
 DT = pd.Timedelta(hours=6)
 KAPPA = 287.0 / 1004.0                   # as stage 03
@@ -116,6 +119,7 @@ VAR_ATTRS = {
     "THETA": {"long_name": "Potential Temperature", "units": "K"},
     "TCLIM": {"standard_name": "air_temperature", "long_name": "Temperature", "units": "K"},
     "DTDT": {"units": "K s-1", "long_name": "Time derivative of T_clim"},
+    "Q": {"standard_name": "specific_humidity", "long_name": "Specific humidity", "units": "kg kg**-1"},
 }
 
 
@@ -162,14 +166,15 @@ def load_regrid_table(member, nlon):
     log(f"reduced-grid reconstruction: {len(oc.UNREGRID)} latitude rows ({path})")
 
 
-def undo_regrid(x):
-    """T or TCLIM with the reconstruction of ua, va, ps; rows where it fails keep the regridded values."""
+def undo_regrid(x, lo=100.0, hi=350.0, name="T"):
+    """T, TCLIM (or Q with lo/hi in kg/kg) with the reconstruction of ua, va, ps; rows where it is
+    outside lo..hi keep the regridded values."""
     if not getattr(oc, "UNREGRID", None):
         return x
     y, x = oc.unregrid(x), x.sortby("lat")
-    bad = (~np.isfinite(y) | (y < 100.0) | (y > 350.0)).any([d for d in y.dims if d != "lat"])
+    bad = (~np.isfinite(y) | (y < lo) | (y > hi)).any([d for d in y.dims if d != "lat"])
     if bool(bad.any()):
-        log(f"  note: reconstruction of T unphysical on {int(bad.sum())} rows, those keep the regridded values")
+        log(f"  note: reconstruction of {name} unphysical on {int(bad.sum())} rows, those keep the regridded values")
     return y.where(~bad, x)
 
 
@@ -351,6 +356,27 @@ def main():
     At, Bt, vdim_t, flip_t = oc.half_level_coeffs(ds["ta"], "ta")
     if not (len(At) == len(A) and np.allclose(A, At) and np.allclose(B, Bt)):
         raise SystemExit("ua and ta have different vertical coefficients")
+    trace_q = TRACE_Q
+    marker = os.path.join(DATA_DIR, Q_MARKER)
+    if trace_q:
+        # Q is optional: any problem with hus means P files without Q, never a failed run
+        try:
+            dq = covering("hus", times[0], times[-1])
+            if member not in dq:
+                raise RuntimeError(f"member {member} has no 6hrLev hus for the period")
+            ds["hus"] = open_var(dq[member], times[0], times[-1])
+            Aq, Bq, vdim_q, flip_q = oc.half_level_coeffs(ds["hus"], "hus")
+            if not (len(Aq) == len(A) and np.allclose(A, Aq) and np.allclose(B, Bq)):
+                raise RuntimeError("ua and hus have different vertical coefficients")
+            log(f"Q from hus {dq[member]}")
+        except Exception as e:                 # noqa: BLE001
+            log(f"WARNING: no Q ({e}) - P files without Q")
+            trace_q = False
+    if trace_q:
+        with open(marker, "w") as fh:
+            fh.write("Q 1000. 0 P\n")            # tracevars line: g/kg in the trajectory files
+    elif os.path.exists(marker):
+        os.remove(marker)
     n = len(A) - 1
     deriv = ENV.get("OMEGA_DERIV", "auto")
     if deriv == "auto" and MODEL.startswith(LMDZ_PREFIX):
@@ -399,6 +425,20 @@ def main():
         P = xr.Dataset({"T": T, "U": U, "V": V, "OMEGA": W, "PS": PS,
                         "hyai": ("nhyi", A), "hybi": ("nhyi", B),
                         "hyam": ("nhym", hyam), "hybm": ("nhym", hybm)})
+        if trace_q:
+            try:
+                q = undo_regrid(on_levels(ds["hus"]["hus"].sel(time=t), vdim_q, flip_q).load(),
+                                lo=-1e-3, hi=0.05, name="Q")
+                Q = to_regular(q, "Q", "kg kg-1", lev).clip(min=0.0)
+                if not bool(np.isfinite(Q.values).all()):
+                    raise RuntimeError("non-finite values")
+                P["Q"] = Q
+            except Exception as e:             # noqa: BLE001
+                # from here on without Q; the marker goes, so stage 04 traces no Q at all
+                log(f"WARNING: hus at {tag} unusable ({e}) - Q dropped for the whole run")
+                trace_q = False
+                if os.path.exists(marker):
+                    os.remove(marker)
         check_finite(P, f"P{tag}")
         write_lagranto_netcdf(finish(P, t), os.path.join(DATA_DIR, f"P{tag}"))
 
@@ -430,6 +470,10 @@ def main():
                   f"    DTDT ~500 hPa |max| {float(abs(dTdt[k5]).max()) * 86400:.3f} K/day\n"
                   f"    THETA lowest level {float(TH[kb].min()):.1f}..{float(TH[kb].max()):.1f} K",
                   flush=True)
+            if trace_q:
+                Qg = P["Q"] * 1000.0
+                print(f"    Q lowest level {float(Qg[kb].min()):.2f}..{float(Qg[kb].max()):.2f} g/kg, "
+                      f"~500 hPa mean {float(Qg[k5].mean()):.3f} g/kg (marker {marker})", flush=True)
             if getattr(oc, "UNREGRID", None):
                 t0 = ta_file.sortby("lat")
                 print(f"    reconstruction of T: changes it by rms {float(np.sqrt(((ta - t0) ** 2).mean())):.3f} K, "

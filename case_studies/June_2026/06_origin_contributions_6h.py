@@ -129,6 +129,9 @@ def build_all(ds):
         TA_lon_genesis=_at_frac(ds["lon"], gen, frac, lon=True), TA_lat_genesis=_at_frac(ds["lat"], gen, frac),
         TA_p_genesis=_at_frac(ds["p"], gen, frac), TA_genesis_step=(gen - frac).astype("float32"),
     )
+    if "Q" in ds:                                           # traced specific humidity [kg/kg] (CMIP6 TRACE_Q=1)
+        d["Q"] = _at(ds["Q"], 0)
+        d["Q_TA_genesis"] = _at_frac(ds["Q"], gen, frac)
     for p in PROCS:
         gp = proc_genesis_step(cum[p], gen)
         # cumulative contribution at arrival; genesis AT arrival (TA flips in the

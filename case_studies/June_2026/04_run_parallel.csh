@@ -26,6 +26,13 @@ mkdir -p $tmpdir
 # tracevars + LAGRANTO path come from config.sh (via 04_run_lagranto.slurm);
 # create_startf.param is written by create_startf.sh itself on every call
 \cp ${LAGRANTO_PARAM_DIR}/tracevars.shellscript $tmpdir/
+# P files with Q (CMIP6 prepare_cmip6.py, TRACE_Q=1) leave the marker P_HAS_Q: its line
+# ("Q 1000. 0 P", g/kg) goes after the 7 standard columns, only in this run copy (ERA5: no marker)
+set with_q = 0
+if (-e ${source_dir}/P_HAS_Q) then
+    cat ${source_dir}/P_HAS_Q >> $tmpdir/tracevars.shellscript
+    set with_q = 1
+endif
 cd $tmpdir
 
 if ("${LAGRANTO_LD_LIBRARY_PATH}" != "") then
@@ -61,7 +68,17 @@ set traj_file = "trajectory_${datetime}"
 ${LAGRANTO}/caltra/caltra.sh $datetime $backward_start $start_file $traj_file -j
 if ($status != 0) exit 1
 ${LAGRANTO}/trace/trace.sh $traj_file $traj_file
-if ($status != 0) exit 1
+set rc = $status
+if ($rc != 0 && $with_q == 1) then
+    # Q must never cost the temperature run: redo this start time without Q
+    echo "WARNING: trace with Q failed (status $rc) - caltra + trace again without Q"
+    \cp ${LAGRANTO_PARAM_DIR}/tracevars.shellscript $tmpdir/tracevars.shellscript
+    ${LAGRANTO}/caltra/caltra.sh $datetime $backward_start $start_file $traj_file -j
+    if ($status != 0) exit 1
+    ${LAGRANTO}/trace/trace.sh $traj_file $traj_file
+    set rc = $status
+endif
+if ($rc != 0) exit 1
 
 mkdir -p $results_dir
 mv -f $traj_file $results_dir/

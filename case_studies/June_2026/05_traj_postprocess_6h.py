@@ -29,6 +29,9 @@ from joblib import Parallel, delayed
 RESULTS_DIR = os.environ["RESULTS_DIR"]
 OUT_DIR = os.path.join(os.environ["NC_RESULTS_DIR"], "traj_netcdfs")
 DELTA_T = 3600.0 * 6                                # 6-hourly (unchanged from nb)
+# optional traced columns after the standard ones: tracevars factor to undo
+# (Q: specific humidity, traced x1000 = g/kg, stored here in kg/kg)
+EXTRA_SCALE = {"Q": 1000.0}
 
 
 # --------------------------------------------------------------------------- #
@@ -55,11 +58,24 @@ def load_trajectory(date, hour, folder):
     # (TCLIM:+10HPA, p + 10 hPa) and above (TCLIM:-10HPA) the parcel
     float_cols = ["time", "lon", "lat", "p", "T", "OMEGA", "THETA", "TCLIM",
                   "TCLIM_P10", "TCLIM_M10", "DTDT"]
+    # columns after the 11 standard ones (Q from CMIP6 P files with TRACE_Q=1) are taken by
+    # their name in the header line (3rd line); the standard ones stay positional as before
+    with open(file) as fh:
+        header = [next(fh) for _ in range(3)][2].split()
+    if header[:5] != float_cols[:5] or len(header) < len(float_cols):
+        raise ValueError(f"{file}: unexpected header {header} (expected {float_cols} + extra columns)")
+    extra = header[len(float_cols):]
+    unknown = [c for c in extra if c not in EXTRA_SCALE]
+    if unknown:
+        raise ValueError(f"{file}: unknown extra traced columns {unknown} (known: {list(EXTRA_SCALE)})")
+    float_cols = float_cols + extra
     df = pd.read_csv(file, sep=r"\s+", skiprows=4, names=float_cols, dtype=str)
     for c in float_cols:
         df[c] = pd.to_numeric(df[c], errors="coerce")
     sentinel_cols = float_cols[1:]
     df[sentinel_cols] = df[sentinel_cols].where(~df[sentinel_cols].eq(-999.0))
+    for c in extra:
+        df[c] = df[c] / EXTRA_SCALE[c]                # undo the tracevars factor (Q: g/kg -> kg/kg)
     df["DTDP"] = vertical_gradient_tclim(df)
     df["valid"] = df[["lon", "lat", "p", "T", "TCLIM"]].notna().all(axis=1)
     df["new_traj"] = df["time"].fillna(0) == 0
