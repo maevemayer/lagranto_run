@@ -8,6 +8,7 @@
 #   ./submit_cmip6.sh --test     # one P/S time step + plausibility checks only
 #   ./submit_cmip6.sh            # the whole chain
 #   ./submit_cmip6.sh --from-04  # P/S files exist: 04 -> 05 -> 06 only
+# PREP_MEM / LAGR_MEM / TRAJPP_MEM / ORIGIN_MEM (e.g. 16G) override the memory request of a stage.
 # ===========================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,6 +32,8 @@ if ! grep -Eq '^[[:space:]]*set[[:space:]]+interval[[:space:]]*=[[:space:]]*"?6"
 fi
 SB=(sbatch --parsable --partition="${SLURM_PARTITION}" --comment="${RUN_TAG}"
     --output="${SLURM_LOG_DIR}/%x-%j.out" --chdir="${SLURM_LOG_DIR}")
+# optional memory per stage instead of the #SBATCH --mem of the scripts (e.g. PREP_MEM=16G with TCLIM_DIR)
+mem() { local v="${1}_MEM"; [[ -n "${!v:-}" ]] && echo "--mem=${!v}" || true; }
 
 if [[ "${CMIP_ERA}" == 7 ]]; then POOL_SHOWN="${CMIP7_ROOT} (CMIP7)"; else POOL_SHOWN="${CMIP6_POOL}"; fi
 echo "model    : ${CMIP6_MODEL} ${CMIP6_EXP} ${CMIP6_MEMBER:-(first member covering the period)} from ${POOL_SHOWN}"
@@ -43,7 +46,7 @@ echo "omega    : $(grep -s "^${CMIP6_MODEL}	" "${BENCH}" | tr '\t' ' ' || true)"
 grep -sq "^${CMIP6_MODEL}	PASS" "${BENCH}" || echo "           *** ${CMIP6_MODEL} has not passed the omega benchmark (${BENCH}) ***"
 
 if (( TEST )); then
-    j=$("${SB[@]}" --export=ALL,PREP_ARGS=--test --time=03:00:00 "${HERE}/01_prepare_cmip6.slurm")
+    j=$("${SB[@]}" $(mem PREP) --export=ALL,PREP_ARGS=--test --time=03:00:00 "${HERE}/01_prepare_cmip6.slurm")
     echo "  prepare --test -> ${j}   (log: ${SLURM_LOG_DIR}/prepcmip6-${j}.out)"
     exit 0
 fi
@@ -51,15 +54,15 @@ if (( FROM04 )); then
     if ! ls "${DATA_DIR}"/P[0-9]* >/dev/null 2>&1; then echo "no P-files in ${DATA_DIR}"; exit 1; fi
     DEP=()
 else
-    j1=$("${SB[@]}" "${HERE}/01_prepare_cmip6.slurm")
+    j1=$("${SB[@]}" $(mem PREP) "${HERE}/01_prepare_cmip6.slurm")
     echo "  prepare     -> ${j1}"
     DEP=(--dependency=afterok:${j1})
 fi
-j4=$("${SB[@]}" "${DEP[@]}" --export=ALL,START="${TRAJ_START}",END="${TRAJ_END}" \
+j4=$("${SB[@]}" $(mem LAGR) "${DEP[@]}" --export=ALL,START="${TRAJ_START}",END="${TRAJ_END}" \
      "${HERE}/04_run_lagranto.slurm")
 echo "  04 LAGRANTO -> ${j4}"
-j5=$("${SB[@]}" --dependency=afterok:${j4} "${HERE}/05_traj_postprocess.slurm")
+j5=$("${SB[@]}" $(mem TRAJPP) --dependency=afterok:${j4} "${HERE}/05_traj_postprocess.slurm")
 echo "  05 decomp   -> ${j5}"
-j6=$("${SB[@]}" --dependency=afterok:${j5} "${HERE}/06_origin_contributions.slurm")
+j6=$("${SB[@]}" $(mem ORIGIN) --dependency=afterok:${j5} "${HERE}/06_origin_contributions.slurm")
 echo "  06 origin   -> ${j6}"
 echo "Watch with:  squeue -u \$USER"
