@@ -51,8 +51,11 @@ def version_dirs(model, table, var, exp="historical"):
     if table not in TABLES:
         return {}
     freq, brand = TABLES[table]
+    # CMIP6_MEMBER set (prepare_cmip6.py via config.sh): only that member's folder; empty: all members, so the
+    # caller can pick the first one that has every variable (one large pool has 10+ members, each scan is slow)
+    member = os.environ.get("CMIP6_MEMBER") or "*"
     found = {}
-    for g in sorted(glob.glob(f"{ROOT}/*/*/{model}/{exp}/*/{REGION}/{freq}/{var}/{brand}/{GRID}")):
+    for g in sorted(glob.glob(f"{ROOT}/*/*/{model}/{exp}/{member}/{REGION}/{freq}/{var}/{brand}/{GRID}")):
         vs = _versions(g)
         if vs:
             found.setdefault(g.split("/")[-6], []).append(vs[0])     # .../<member>/<region>/<freq>/<var>/<br>/<grid>
