@@ -13,7 +13,9 @@ CMIP6 mirror (`/bdd/CMIP6`):
 - diagnoses ω from the continuity equation on the native grid with the validated functions of
   `tools/omega/omega_check.py` (spherical harmonics on Gaussian grids, Simmons–Burridge full levels);
 - builds TCLIM from the model's own `ta` (21-day running mean per 6-h slot, centred 9-year window
-  inside 1950–2014) and DTDT = ±6 h centred difference;
+  inside 1950–2014) and DTDT = ±6 h centred difference; with `TCLIM_DIR` set, the same rule on the
+  ensemble-mean `ta` of several members instead (files from `ensmean_tclim.py` / `ensmean_tclim.slurm`,
+  one per year; members in `TCLIM_MEMBERS`, written to `DATA_DIR/TCLIM_SOURCE.txt`);
 - interpolates to a regular 1° grid 0–90N, writes P (T, U, V, OMEGA, PS) and S (THETA, TCLIM, DTDT, PS)
   files with lev = 1..N and the coefficients of those N levels.
 

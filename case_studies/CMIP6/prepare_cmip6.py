@@ -15,6 +15,7 @@ model / experiment / member. Stages 04-06 are then the unchanged ERA5 ones.
            TCLIM = the model's own climatology by the paper rule: 21-day running-mean T at the
            same 6-hourly slot, averaged over a centred CLIM_NYEARS window around the event year,
            shifted to stay inside CLIM_FIRST_YEAR..CLIM_LAST_YEAR (historical: 1950-2014).
+           TCLIM_DIR set: the same rule on the ensemble-mean T of several members (ensmean_tclim.py).
            DTDT = centred difference of TCLIM over +/-6 h (as stage 03).
 
 Everything is computed on the native grid and then interpolated linearly to a regular GRID_DEG
@@ -89,6 +90,7 @@ LAT_MIN = float(ENV.get("LAT_MIN", "0"))
 CLIM_NYEARS = int(ENV.get("CLIM_NYEARS", "9"))
 CLIM_FIRST_YEAR = int(ENV.get("CLIM_FIRST_YEAR", "1950"))
 CLIM_LAST_YEAR = int(ENV.get("CLIM_LAST_YEAR", "2014"))
+TCLIM_DIR = ENV.get("TCLIM_DIR", "")      # set: ensemble-mean TCLIM from ensmean_tclim.py (pass 1 files)
 HALF_WIN = 10                            # days: 21-day running mean
 DT = pd.Timedelta(hours=6)
 KAPPA = 287.0 / 1004.0                   # as stage 03
@@ -261,6 +263,46 @@ def climatology(targets, member, vdim, flip):
     return {t: undo_regrid(acc[t] / len(years)) for t in targets}
 
 
+def climatology_ensmean(targets, A, B, lon):
+    """TCLIM from TCLIM_DIR/ensrm_<y>.nc (ensmean_tclim.py): mean over the same clim_years as climatology().
+    The files are already reconstructed (undo_regrid) and cut to rows >= LAT_MIN - 3."""
+    years = clim_years(targets[len(targets) // 2].year)
+    log(f"ensemble-mean climatology {years[0]}-{years[-1]} ({len(years)} years) from {TCLIM_DIR}")
+    acc, tmpl, mem = None, None, None
+    for y in years:
+        path = os.path.join(TCLIM_DIR, f"ensrm_{y}.nc")
+        if not os.path.exists(path):
+            raise SystemExit(f"{path} missing: run ensmean_tclim.py --year {y} first")
+        with xr.open_dataset(path) as f:
+            if f.attrs.get("model") != MODEL or f.attrs.get("experiment") != EXP:
+                raise SystemExit(f"{path} is for {f.attrs.get('model')} {f.attrs.get('experiment')}")
+            if not (f.sizes["nhalf"] == len(A) and np.allclose(f["ap_half"].values, A)
+                    and np.allclose(f["b_half"].values, B)):
+                raise SystemExit(f"{path}: vertical coefficients differ from the event member's")
+            if not np.allclose(f["lon"].values, np.asarray(lon)):
+                raise SystemExit(f"{path}: longitudes differ from the event member's")
+            if not float(f["lat"].min()) < LAT_MIN:
+                raise SystemExit(f"{path}: rows start at {float(f['lat'].min())} N, not below LAT_MIN {LAT_MIN}")
+            if mem is None:
+                mem = f.attrs["members"]
+            elif f.attrs["members"] != mem:
+                raise SystemExit(f"{path}: members {f.attrs['members']}, other years {mem}")
+            want = pd.DatetimeIndex([t.replace(year=y) for t in targets])
+            miss = want.difference(pd.DatetimeIndex(f["time"].values))
+            if len(miss):
+                raise SystemExit(f"{path} lacks {len(miss)} times, e.g. {list(miss[:3])} "
+                                 f"(stored season {f.attrs.get('season')}; set TCLIM_SEASON and redo pass 1)")
+            x = f["ta"].sel(time=want).load()
+        acc = x.values.astype("float64") if acc is None else acc + x.values
+        tmpl = x
+        log(f"  {y} done")
+    log(f"  members: {mem}")
+    with open(os.path.join(DATA_DIR, "TCLIM_SOURCE.txt"), "w") as fh:
+        fh.write(f"ensemble mean of {mem}\nyears {years[0]}-{years[-1]}\n{TCLIM_DIR}\n")
+    mean = (acc / len(years)).astype("float32")
+    return {t: tmpl.isel(time=i).drop_vars("time").copy(data=mean[i]) for i, t in enumerate(targets)}
+
+
 # ------------------------------------------------------------------ attributes of existing files
 def fix_attrs():
     """Set VAR_ATTRS in place in the P/S files of DATA_DIR (files written before the attributes)."""
@@ -325,7 +367,10 @@ def main():
     if n > 120:
         log("WARNING: more than 120 levels - the LAGRANTO trace on spiritx crashed above ~120 levels")
 
-    clim = climatology(targets, member, vdim_t, flip_t)
+    if TCLIM_DIR:
+        clim = climatology_ensmean(targets, At, Bt, ds["ta"]["lon"].values)
+    else:
+        clim = climatology(targets, member, vdim_t, flip_t)
     lev = np.arange(1, n + 1, dtype="float64")
     hyam, hybm = 0.5 * (A[1:] + A[:-1]), 0.5 * (B[1:] + B[:-1])
     coords = {"lev": ("lev", lev, LEV_ATTRS)}
